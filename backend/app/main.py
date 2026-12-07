@@ -1,4 +1,5 @@
 
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -11,6 +12,8 @@ from .routes.health import router as health_router
 from .routes.auth import router as auth_router
 from .routes.admin import router as admin_router
 from .routes.quiz import router as quiz_router
+from .routes.ai import router as ai_router
+
 
 # =========================
 # APLICAÇÃO
@@ -43,7 +46,7 @@ app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(quiz_router)
-
+app.include_router(ai_router)
 # =========================
 # TESTE DA BASE DE DADOS
 # =========================
