@@ -1,66 +1,186 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Btn, Eyebrow, Field, PageHead } from "@/components/chroma/ui";
-import { STYLES, dominant, ZERO_SCORES } from "@/lib/chroma";
-import { setUser, useUser } from "@/lib/session";
+
+import {
+    Btn,
+    Eyebrow,
+    Field,
+    PageHead
+} from "@/components/chroma/ui";
+
+import {
+    STYLES,
+    dominant,
+    ZERO_SCORES
+} from "@/lib/chroma";
+
+import {
+    getToken,
+    clearSession,
+    useUser
+} from "@/lib/session";
+
+import { logout as apiLogout } from "@/lib/api";
 
 function Profile() {
+
     const user = useUser();
     const nav = useNavigate();
 
-    const [name, setName] = useState(user.name);
-    const [saved, setSaved] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [serverError, setServerError] = useState("");
 
-    const [prefs, setPrefs] = useState(
-        user.prefs ?? {
-            lembretes: true,
-            dicas: true,
-            newsletter: false
-        }
-    );
+    // ============================================
+    // PREFERÊNCIAS DO UTILIZADOR
+    // ============================================
+
+    const prefs = user.prefs ?? {
+        lembretes: true,
+        dicas: true,
+        newsletter: false
+    };
+
+    // ============================================
+    // PERFIL DE COMUNICAÇÃO
+    // ============================================
 
     const scores = user.scores ?? ZERO_SCORES;
+
     const dom = dominant(scores);
+
     const style = dom ? STYLES[dom] : null;
 
-    function saveProfile(e) {
-        e.preventDefault();
+    const profile = user.profile ?? null;
 
-        if (!name.trim())
-            return;
+    const identifiedStyles = (
+        Array.isArray(user.identifiedStyles)
+            ? user.identifiedStyles
+            : []
+    )
+        .map((name) => String(name).toLowerCase())
+        .filter((name) => Boolean(STYLES[name]));
 
-        setUser({
-            ...user,
-            name: name.trim(),
-            prefs
+    const profileColors = [...new Set(identifiedStyles)]
+        .map((name) => STYLES[name].color);
+
+    // ============================================
+    // COR DO AVATAR
+    // ============================================
+
+    let avatarBackground =
+        style?.color ?? "var(--ink, #291F1F)";
+
+    if (profileColors.length === 1) {
+
+        avatarBackground = profileColors[0];
+
+    } else if (profileColors.length > 1) {
+
+        const segments = profileColors.map(
+            (color, index) => {
+
+                const start =
+                    (index / profileColors.length) * 100;
+
+                const end =
+                    ((index + 1) / profileColors.length) * 100;
+
+                return `${color} ${start}% ${end}%`;
+
+            }
+        );
+
+        avatarBackground =
+            `conic-gradient(${segments.join(", ")})`;
+
+    }
+
+    const initial =
+        user.name?.trim().charAt(0).toUpperCase() || "?";
+
+    // ============================================
+    // NOME DO PERFIL
+    // ============================================
+
+    const profileName =
+        profile?.name ??
+        (style
+            ? `Estilo ${style.name}`
+            : "Perfil por descobrir");
+
+    // ============================================
+    // TERMINAR SESSÃO
+    // ============================================
+
+    async function logout() {
+
+        if (busy) return;
+
+        setBusy(true);
+        setServerError("");
+
+        const token = getToken();
+
+        try {
+
+            if (token) {
+                await apiLogout(token);
+            }
+
+        } catch (error) {
+
+            // Uma sessão expirada ou inválida
+            // pode ser terminada localmente.
+
+            if (
+                error.status !== 401 &&
+                error.status !== 403
+            ) {
+
+                setServerError(
+                    "Não foi possível terminar a sessão no servidor. Tenta novamente ou termina apenas a sessão neste navegador."
+                );
+
+                return;
+
+            }
+
+        } finally {
+
+            setBusy(false);
+
+        }
+
+        clearSession();
+
+        nav({
+            to: "/",
+            replace: true
+        });
+    }
+
+    // ============================================
+    // TERMINAR APENAS A SESSÃO LOCAL
+    // ============================================
+
+    function localLogout() {
+
+        clearSession();
+
+        nav({
+            to: "/",
+            replace: true
         });
 
-        setSaved(true);
-
-        setTimeout(() => setSaved(false), 2000);
     }
 
-    function togglePreference(key) {
-        const updatedPrefs = {
-            ...prefs,
-            [key]: !prefs[key]
-        };
-
-        setPrefs(updatedPrefs);
-
-        setUser({
-            ...user,
-            prefs: updatedPrefs
-        });
-    }
-
-    function logout() {
-        setUser(null);
-        nav({ to: "/" });
-    }
+    // ============================================
+    // INTERFACE
+    // ============================================
 
     return (
+
         <div className="max-w-3xl">
 
             <PageHead
@@ -68,62 +188,70 @@ function Profile() {
                 title="Perfil e definições"
             />
 
+            {/* INFORMAÇÕES DO UTILIZADOR */}
+
             <div className="flex items-center gap-5">
 
                 <div
                     className="grid size-20 place-items-center rounded-full font-display text-3xl text-primary-foreground"
                     style={{
-                        background: style?.color ?? "var(--ink, #291F1F)"
+                        background: avatarBackground
                     }}
                 >
-                    {user.name.charAt(0).toUpperCase()}
+
+                    {initial}
+
                 </div>
 
                 <div>
+
                     <p className="font-display text-2xl">
                         {user.name}
                     </p>
 
                     <p className="text-sm text-muted-foreground">
-                        {style
-                            ? `Estilo ${style.name}`
-                            : "Perfil por descobrir"
-                        }
+                        {profileName}
                     </p>
+
                 </div>
 
             </div>
 
-            <form
-                className="mt-10 grid gap-5 sm:grid-cols-2"
-                onSubmit={saveProfile}
-            >
+            {/* DADOS PESSOAIS */}
+
+            <div className="mt-10 grid gap-5 sm:grid-cols-2">
 
                 <Field
                     label="Nome"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    value={user.name ?? ""}
+                    readOnly
                 />
 
                 <Field
                     label="Email"
                     type="email"
-                    value={user.email}
+                    value={user.email ?? ""}
                     readOnly
                 />
 
                 <div className="sm:col-span-2">
 
-                    <Btn type="submit" disabled={!name.trim()}>
-                        {saved
-                            ? "Guardado ✓"
-                            : "Guardar alterações"
-                        }
+                    <Btn
+                        type="button"
+                        disabled
+                    >
+                        Guardar alterações
                     </Btn>
+
+                    <p className="mt-3 text-xs text-muted-foreground">
+                        A edição dos dados pessoais estará disponível brevemente.
+                    </p>
 
                 </div>
 
-            </form>
+            </div>
+
+            {/* PREFERÊNCIAS */}
 
             <div className="mt-14">
 
@@ -137,9 +265,9 @@ function Profile() {
                         ["newsletter", "Novidades por email"]
                     ].map(([k, l]) => (
 
-                        <label
+                        <div
                             key={k}
-                            className="flex cursor-pointer items-center justify-between py-4"
+                            className="flex items-center justify-between py-4 opacity-60"
                         >
 
                             <span>{l}</span>
@@ -148,9 +276,9 @@ function Profile() {
                                 type="button"
                                 role="switch"
                                 aria-label={l}
-                                aria-checked={prefs[k]}
-                                onClick={() => togglePreference(k)}
-                                className={`relative h-6 w-11 rounded-full transition ${
+                                aria-checked={Boolean(prefs[k])}
+                                disabled
+                                className={`relative h-6 w-11 cursor-not-allowed rounded-full transition ${
                                     prefs[k]
                                         ? "bg-primary"
                                         : "bg-muted"
@@ -167,23 +295,59 @@ function Profile() {
 
                             </button>
 
-                        </label>
+                        </div>
 
                     ))}
 
                 </div>
 
+                <p className="mt-3 text-xs text-muted-foreground">
+                    A gestão das preferências ainda está em desenvolvimento.
+                </p>
+
             </div>
+
+            {/* ERROS DO SERVIDOR */}
+
+            {serverError && (
+
+                <div
+                    role="alert"
+                    className="mt-8 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                >
+
+                    <p>{serverError}</p>
+
+                    <button
+                        type="button"
+                        onClick={localLogout}
+                        className="mt-3 font-semibold underline"
+                    >
+                        Terminar sessão apenas neste navegador
+                    </button>
+
+                </div>
+
+            )}
+
+            {/* TERMINAR SESSÃO */}
 
             <Btn
                 variant="ghost"
                 className="mt-12"
                 onClick={logout}
+                disabled={busy}
             >
-                Terminar sessão
+
+                {busy
+                    ? "A terminar sessão…"
+                    : "Terminar sessão"
+                }
+
             </Btn>
 
         </div>
+
     );
 }
 
