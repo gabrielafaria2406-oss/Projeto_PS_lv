@@ -21,4 +21,4 @@ O ZIP é uma cópia do projeto, **não contém a pasta `.git`**. Para manter o h
 - A pasta `backend` é um marcador; o backend real da equipa não estava no ZIP enviado.
 - O CSS principal continua em `src/styles.css`, para manter o visual Lovable; os ficheiros `src/styles/*.css` são espaços para futura divisão.
 - As funcionalidades são as que existiam no código Lovable enviado; isto não acrescenta um backend nem funcionalidades que ainda não estivessem implementadas.
-- O Lovable poderá deixar de conseguir editar/sincronizar corretamente o projeto depois de alterações profundas na estrutura do repositório. Guarda uma cópia e trabalha em branch separada.
+
